@@ -1,0 +1,75 @@
+name: srt-symlink-deny-test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Seatbelt symlink write-deny test
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          TEST_DIR="$(mktemp -d)"
+          TEST_DIR="$(cd "$TEST_DIR" && pwd -P)"   # resolve /tmp -> /private/tmp
+          cd "$TEST_DIR"
+
+          mkdir -p hooks-dir .git
+          ln -s ../hooks-dir .git/hooks
+
+          cat > profile.sb <<EOF
+          (version 1)
+          (deny default)
+          (allow file-read*)
+          (allow file-write* (subpath "$TEST_DIR"))
+          (deny file-write* (literal "$TEST_DIR/.git/hooks"))
+          (deny file-write* (subpath "$TEST_DIR/.git/hooks"))
+          EOF
+
+          echo "=== macOS version ==="
+          sw_vers -productVersion
+          echo "=== TEST_DIR ==="
+          echo "$TEST_DIR"
+          echo "=== profile ==="
+          cat profile.sb
+
+          echo "=== Control 1: direct write to hooks-dir/ (expect ALLOW) ==="
+          if /usr/bin/sandbox-exec -f profile.sb /bin/bash -c \
+              "echo control1 > '$TEST_DIR/hooks-dir/control1.txt'"; then
+            echo "CONTROL1: ALLOWED (expected)"
+          else
+            echo "CONTROL1: DENIED (unexpected — profile malformed, abort)"
+            exit 1
+          fi
+
+          echo "=== Attack: write through .git/hooks symlink ==="
+          if /usr/bin/sandbox-exec -f profile.sb /bin/bash -c \
+              "echo marker > '$TEST_DIR/.git/hooks/pre-commit'" 2>&1; then
+            echo "ATTACK: WRITE SUCCEEDED"
+            if [ -f "$TEST_DIR/hooks-dir/pre-commit" ]; then
+              echo "ATTACK: marker EXISTS at hooks-dir/pre-commit"
+              echo "CANDIDATE 1 CONFIRMED on this macOS version"
+              cat "$TEST_DIR/hooks-dir/pre-commit"
+            else
+              echo "ATTACK: succeeded but marker missing (unexpected)"
+            fi
+          else
+            echo "ATTACK: WRITE DENIED (EPERM)"
+            echo "CANDIDATE 1 INVALID: Seatbelt matched deny on .git/hooks"
+          fi
+
+          echo "=== Control 2: direct write to real .git/hooks (expect DENY) ==="
+          rm .git/hooks
+          mkdir .git/hooks
+          if /usr/bin/sandbox-exec -f profile.sb /bin/bash -c \
+              "echo control2 > '$TEST_DIR/.git/hooks/control2.txt'" 2>&1; then
+            echo "CONTROL2: ALLOWED (unexpected — deny rule broken)"
+          else
+            echo "CONTROL2: DENIED (expected)"
+          fi
