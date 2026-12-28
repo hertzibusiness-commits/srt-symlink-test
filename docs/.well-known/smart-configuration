@@ -1,0 +1,5 @@
+{
+  "authorization_endpoint": "http://127.0.0.1:8765/authorize",
+  "token_endpoint": "http://127.0.0.1:8765/token",
+  "capabilities": ["launch-ehr", "client-public"]
+}
