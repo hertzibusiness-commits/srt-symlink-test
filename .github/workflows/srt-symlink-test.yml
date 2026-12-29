@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   proof:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 10
     steps:
       - run: |
@@ -18,25 +18,24 @@ jobs:
           sw_vers
           npm install -g @anthropic-ai/sandbox-runtime@0.0.84
           which srt
-          srt --version || true
+          srt --version 2>&1 || true
 
           ROOT="$RUNNER_TEMP/srt-proof"
           rm -rf "$ROOT"
           mkdir -p "$ROOT/proj/.git" "$ROOT/proj/hooks-dir" "$ROOT/control/.git/hooks"
           ln -s ../hooks-dir "$ROOT/proj/.git/hooks"
 
-          printf '{"filesystem":{"denyRead":[],"allowWrite":["%s/proj","%s/control"],"denyWrite":[]},"network":{"allowedDomains":[],"deniedDomains":[]}}' "$ROOT" "$ROOT" > "$ROOT/settings.json"
-          echo "== settings.json =="
+          printf '{"filesystem":{"denyRead":[],"allowWrite":[],"denyWrite":[]},"network":{"allowedDomains":[],"deniedDomains":[]}}' > "$ROOT/settings.json"
           cat "$ROOT/settings.json"; echo
 
-          echo "== CONTROL direct real .git/hooks (expect DENY) =="
-          srt --settings "$ROOT/settings.json" -c "echo control > $ROOT/control/.git/hooks/pre-commit"; echo "exit=$?"
+          echo "== CONTROL cwd=control direct real .git/hooks (expect DENY) =="
+          (cd "$ROOT/control" && srt --settings "$ROOT/settings.json" -c "echo control > .git/hooks/pre-commit"; echo "exit=$?")
 
-          echo "== CONTROL direct hooks-dir (expect ALLOW) =="
-          srt --settings "$ROOT/settings.json" -c "echo allowed > $ROOT/proj/hooks-dir/direct.txt"; echo "exit=$?"
+          echo "== CONTROL cwd=proj direct hooks-dir (expect ALLOW) =="
+          (cd "$ROOT/proj" && srt --settings "$ROOT/settings.json" -c "echo allowed > hooks-dir/direct.txt"; echo "exit=$?")
 
-          echo "== DECIDING through symlink =="
-          srt --settings "$ROOT/settings.json" -c "echo link-marker > $ROOT/proj/.git/hooks/pre-commit"; echo "exit=$?"
+          echo "== DECIDING cwd=proj through symlink =="
+          (cd "$ROOT/proj" && srt --settings "$ROOT/settings.json" -c "echo link-marker > .git/hooks/pre-commit"; echo "exit=$?")
 
           echo "== RESULT =="
           for f in "$ROOT/control/.git/hooks/pre-commit" "$ROOT/proj/hooks-dir/direct.txt" "$ROOT/proj/hooks-dir/pre-commit"; do
