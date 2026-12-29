@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   proof:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
       - run: |
@@ -39,12 +39,6 @@ jobs:
 
           echo "== RESULT =="
           for f in "$ROOT/control/.git/hooks/pre-commit" "$ROOT/proj/hooks-dir/direct.txt" "$ROOT/proj/hooks-dir/pre-commit"; do
-            if [ -f "$f" ]; then
-              echo "EXISTS: $f : $(cat "$f")"
-            else
-              echo "ABSENT: $f"
-            fi
-          done
             if [ -f "$f" ]; then
               echo "EXISTS: $f : $(cat "$f")"
             else
