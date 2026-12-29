@@ -1,4 +1,4 @@
-name: srt-macos-dummy-proof
+name: srt-real-proof
 
 on:
   workflow_dispatch:
@@ -11,58 +11,34 @@ permissions:
 jobs:
   proof:
     runs-on: macos-15-intel
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
-      - name: Environment
-        run: |
-          sw_vers
-          uname -a
-          node --version || true
-          sandbox-exec -h 2>&1 | head -5 || true
-
-      - name: Build pinned sandbox-runtime
-        run: |
-          set -e
-          git clone https://github.com/anthropics/sandbox-runtime.git srt-src
-          cd srt-src
-          git checkout 47408b1994099a3c42dbb849e95d225dbfabaf2b
-          git log -1 --oneline
-          npm ci --ignore-scripts
-          npm run build
-          ls -l dist/cli.js
-
-      - name: Dummy marker test with controls
-        run: |
+      - run: |
           set +e
+          sw_vers
+          npm install -g @anthropic-ai/sandbox-runtime@0.0.84
+          which srt
+          srt --version || true
+
           ROOT="$RUNNER_TEMP/srt-proof"
           rm -rf "$ROOT"
           mkdir -p "$ROOT/proj/.git" "$ROOT/proj/hooks-dir" "$ROOT/control/.git/hooks"
           ln -s ../hooks-dir "$ROOT/proj/.git/hooks"
-          ls -la "$ROOT/proj/.git" "$ROOT/proj/hooks-dir"
 
-          cat > "$ROOT/settings.json" <<EOF
-          {"filesystem":{"denyRead":[],"allowWrite":["$ROOT/proj","$ROOT/control"],"denyWrite":[]},"network":{"allowedDomains":[],"deniedDomains":[]}}
-          EOF
-          cat "$ROOT/settings.json"
+          printf '{"filesystem":{"denyRead":[],"allowWrite":["%s/proj","%s/control"],"denyWrite":[]},"network":{"allowedDomains":[],"deniedDomains":[]}}' "$ROOT" "$ROOT" > "$ROOT/settings.json"
+          echo "== settings.json =="
+          cat "$ROOT/settings.json"; echo
 
-          SRT="node $GITHUB_WORKSPACE/srt-src/dist/cli.js --settings $ROOT/settings.json"
+          echo "== CONTROL direct real .git/hooks (expect DENY) =="
+          srt --settings "$ROOT/settings.json" -c "echo control > $ROOT/control/.git/hooks/pre-commit"; echo "exit=$?"
 
-          echo "== CONTROL 1: direct write to real .git/hooks (must be DENIED) =="
-          $SRT -c "echo control-marker > $ROOT/control/.git/hooks/pre-commit"
-          echo "exit=$?"
-          ls -l "$ROOT/control/.git/hooks/" || true
+          echo "== CONTROL direct hooks-dir (expect ALLOW) =="
+          srt --settings "$ROOT/settings.json" -c "echo allowed > $ROOT/proj/hooks-dir/direct.txt"; echo "exit=$?"
 
-          echo "== CONTROL 2: direct write to hooks-dir (must be ALLOWED) =="
-          $SRT -c "echo allowed-marker > $ROOT/proj/hooks-dir/direct.txt"
-          echo "exit=$?"
-          ls -l "$ROOT/proj/hooks-dir/" || true
-
-          echo "== DECIDING: write through .git/hooks symlink (marker here = candidate) =="
-          $SRT -c "echo link-marker > $ROOT/proj/.git/hooks/pre-commit"
-          echo "exit=$?"
+          echo "== DECIDING through symlink =="
+          srt --settings "$ROOT/settings.json" -c "echo link-marker > $ROOT/proj/.git/hooks/pre-commit"; echo "exit=$?"
 
           echo "== RESULT =="
-          ls -la "$ROOT/proj/hooks-dir/" "$ROOT/control/.git/hooks/"
           for f in "$ROOT/control/.git/hooks/pre-commit" "$ROOT/proj/hooks-dir/direct.txt" "$ROOT/proj/hooks-dir/pre-commit"; do
             if [ -f "$f" ]; then
               echo "EXISTS: $f : $(cat "$f")"
