@@ -17,7 +17,7 @@ jobs:
           set -euo pipefail
 
           TEST_DIR="$(mktemp -d)"
-          TEST_DIR="$(cd "$TEST_DIR" && pwd -P)"   # resolve /tmp -> /private/tmp
+          TEST_DIR="$(cd "$TEST_DIR" && pwd -P)"
           cd "$TEST_DIR"
 
           mkdir -p hooks-dir .git
@@ -28,7 +28,7 @@ jobs:
           (deny default)
           (allow file-read*)
           (allow process-exec*)
-(allow process-fork)
+          (allow process-fork)
           (allow file-write* (subpath "$TEST_DIR"))
           (deny file-write* (literal "$TEST_DIR/.git/hooks"))
           (deny file-write* (subpath "$TEST_DIR/.git/hooks"))
@@ -46,7 +46,7 @@ jobs:
               "echo control1 > '$TEST_DIR/hooks-dir/control1.txt'"; then
             echo "CONTROL1: ALLOWED (expected)"
           else
-            echo "CONTROL1: DENIED (unexpected — profile malformed, abort)"
+            echo "CONTROL1: DENIED (unexpected - profile malformed, abort)"
             exit 1
           fi
 
@@ -71,7 +71,7 @@ jobs:
           mkdir .git/hooks
           if /usr/bin/sandbox-exec -f profile.sb /bin/bash -c \
               "echo control2 > '$TEST_DIR/.git/hooks/control2.txt'" 2>&1; then
-            echo "CONTROL2: ALLOWED (unexpected — deny rule broken)"
+            echo "CONTROL2: ALLOWED (unexpected - deny rule broken)"
           else
             echo "CONTROL2: DENIED (expected)"
           fi
