@@ -27,6 +27,8 @@ jobs:
           (version 1)
           (deny default)
           (allow file-read*)
+          (allow process-exec*)
+(allow process-fork)
           (allow file-write* (subpath "$TEST_DIR"))
           (deny file-write* (literal "$TEST_DIR/.git/hooks"))
           (deny file-write* (subpath "$TEST_DIR/.git/hooks"))
