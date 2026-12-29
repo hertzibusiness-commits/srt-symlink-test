@@ -25,7 +25,7 @@ jobs:
           mkdir -p "$ROOT/proj/.git" "$ROOT/proj/hooks-dir" "$ROOT/control/.git/hooks"
           ln -s ../hooks-dir "$ROOT/proj/.git/hooks"
 
-          printf '{"filesystem":{"denyRead":[],"allowWrite":[],"denyWrite":[]},"network":{"allowedDomains":[],"deniedDomains":[]}}' > "$ROOT/settings.json"
+          printf '{"filesystem":{"denyRead":[],"allowWrite":["%s/proj","%s/control"],"denyWrite":[]},"network":{"allowedDomains":[],"deniedDomains":[]}}' "$ROOT" "$ROOT" > "$ROOT/settings.json"
           cat "$ROOT/settings.json"; echo
 
           echo "== CONTROL cwd=control direct real .git/hooks (expect DENY) =="
@@ -39,6 +39,12 @@ jobs:
 
           echo "== RESULT =="
           for f in "$ROOT/control/.git/hooks/pre-commit" "$ROOT/proj/hooks-dir/direct.txt" "$ROOT/proj/hooks-dir/pre-commit"; do
+            if [ -f "$f" ]; then
+              echo "EXISTS: $f : $(cat "$f")"
+            else
+              echo "ABSENT: $f"
+            fi
+          done
             if [ -f "$f" ]; then
               echo "EXISTS: $f : $(cat "$f")"
             else
